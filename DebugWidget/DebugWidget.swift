@@ -64,7 +64,7 @@ struct FavoritesWidgetEntryView: View {
             }
         }
         .padding(8)
-        .containerBackground(Color(UIColor.systemBackground), for: .widget)
+                .background(Color(UIColor.systemBackground))
     }
 
     @ViewBuilder
@@ -187,7 +187,7 @@ struct SystemAppsWidgetEntryView: View {
             }
         }
         .padding(8)
-        .containerBackground(Color(UIColor.systemBackground), for: .widget)
+                .background(Color(UIColor.systemBackground))
     }
 
     @ViewBuilder
