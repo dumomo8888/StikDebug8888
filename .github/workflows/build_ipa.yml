@@ -24,9 +24,82 @@ jobs:
         with:
           xcode-version: 'latest-stable' 
           
-      - name: Archive Build (Debug, Unsigned)
+       - name: Archive Build (Debug, Unsigned)
         run: |
           find StikJIT -name '*.swift' -exec sed -i '' 's/) { _, /) { /g' {} +
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          B = 'https://ghproxy.net/https://raw.githubusercontent.com/doronz88/DeveloperDiskImage/main/DeveloperDiskImages/16.7/'
+          NEW_URLS = '[\n        "' + B + 'DeveloperDiskImage.dmg",\n        "' + B + 'DeveloperDiskImage.dmg.signature"\n    ]'
+          NEW_FILES = '[\n        "DDI/DeveloperDiskImage.dmg",\n        "DDI/DeveloperDiskImage.dmg.signature"\n    ]'
+          app = Path('StikJIT/StikJITApp.swift')
+          s = app.read_text()
+          s, n1 = re.subn(r'let urls: \[String\] = \[.*?\]', 'let urls: [String] = ' + NEW_URLS, s, count=1, flags=re.S)
+          s, n2 = re.subn(r'let outputFiles: \[String\] = \[.*?\]', 'let outputFiles: [String] = ' + NEW_FILES, s, count=1, flags=re.S)
+          s, n3 = re.subn(r'let ddiFiles = \[.*?\]', 'let ddiFiles = ' + NEW_FILES, s, count=1, flags=re.S)
+          s, n4 = re.subn(r'let urls = \[.*?\]', 'let urls = ' + NEW_URLS, s, count=1, flags=re.S)
+          s, n5 = re.subn(r'let mountResult = mountPersonalDDI\(.*?\n                \)',
+              'let mountResult = mountLegacyDDI(\n'
+              '                    imagePath: URL.documentsDirectory.appendingPathComponent("DDI/DeveloperDiskImage.dmg").path,\n'
+              '                    signaturePath: URL.documentsDirectory.appendingPathComponent("DDI/DeveloperDiskImage.dmg.signature").path,\n'
+              '                    pairingFilePath: pairingpath\n'
+              '                )', s, count=1, flags=re.S)
+          assert (n1, n2, n3, n4, n5) == (1, 1, 1, 1, 1), (n1, n2, n3, n4, n5)
+          app.write_text(s)
+          d = Path('StikJIT/Utilities/mountDDI.swift')
+          t = d.read_text()
+          t += '''
+          func mountLegacyDDI(deviceIP: String = "10.7.0.1", imagePath: String, signaturePath: String, pairingFilePath: String) -> Int {
+              idevice_init_logger(Debug, Disabled, nil)
+              guard let image = readFile(path: imagePath),
+                    let signature = readFile(path: signaturePath) else { return 1 }
+              var addr = sockaddr_in()
+              memset(&addr, 0, MemoryLayout<sockaddr_in>.size)
+              addr.sin_family = sa_family_t(AF_INET)
+              addr.sin_port = htons(UInt16(LOCKDOWN_PORT))
+              let sockaddrPointer = UnsafeRawPointer(&addr).bindMemory(to: sockaddr.self, capacity: 1)
+              guard inet_pton(AF_INET, deviceIP, &addr.sin_addr) == 1 else { return 2 }
+              var pairingFile: IdevicePairingFile?
+              if let err = idevice_pairing_file_read(pairingFilePath.cString(using: .utf8), &pairingFile) {
+                  print("Failed to read pairing file: \\(err.pointee.code)")
+                  return 3
+              }
+              var provider: TcpProviderHandle?
+              if let err = idevice_tcp_provider_new(sockaddrPointer, pairingFile, "ImageMounterTest".cString(using: .utf8), &provider) {
+                  print("Failed to create TCP provider")
+                  return 4
+              }
+              var mounter: ImageMounterHandle?
+              if let err = image_mounter_connect(provider, &mounter) {
+                  print("Failed to connect to image mounter")
+                  return 9
+              }
+              let imgType = "Developer".cString(using: .utf8)
+              let upErr = image.withUnsafeBytes { img in
+                  signature.withUnsafeBytes { sig in
+                      image_mounter_upload_image(
+                          mounter, imgType,
+                          img.baseAddress?.assumingMemoryBound(to: UInt8.self),
+                          image.count,
+                          sig.baseAddress?.assumingMemoryBound(to: UInt8.self),
+                          signature.count
+                      )
+                  }
+              }
+              print("Upload image result: \\(String(describing: upErr))")
+              let result = signature.withUnsafeBytes { sig in
+                  image_mounter_mount_image(
+                      mounter, imgType,
+                      sig.baseAddress?.assumingMemoryBound(to: UInt8.self),
+                      signature.count, nil, 0, nil
+                  )
+              }
+              return Int(result?.pointee.code ?? -1)
+          }
+          '''
+          d.write_text(t)
+          PY
           xcodebuild clean archive \
             -project StikDebug.xcodeproj \
             -scheme "StikDebug" \
@@ -40,7 +113,6 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             SWIFT_OPTIMIZATION_LEVEL="-Onone" \
             IPHONEOS_DEPLOYMENT_TARGET=16.0
-
 
       - name: Create IPA from Archive
         run: |
