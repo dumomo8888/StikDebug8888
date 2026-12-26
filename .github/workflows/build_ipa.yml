@@ -26,6 +26,7 @@ jobs:
           
       - name: Archive Build (Debug, Unsigned)
         run: |
+          find StikJIT -name '*.swift' -exec sed -i '' 's/) { _, /) { /g' {} +
           xcodebuild clean archive \
             -project StikDebug.xcodeproj \
             -scheme "StikDebug" \
@@ -39,6 +40,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             SWIFT_OPTIMIZATION_LEVEL="-Onone" \
             IPHONEOS_DEPLOYMENT_TARGET=16.0
+
 
       - name: Create IPA from Archive
         run: |
