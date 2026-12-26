@@ -24,7 +24,7 @@ jobs:
         with:
           xcode-version: 'latest-stable' 
           
-       - name: Archive Build (Debug, Unsigned)
+      - name: Archive Build (Debug, Unsigned)
         run: |
           find StikJIT -name '*.swift' -exec sed -i '' 's/) { _, /) { /g' {} +
           python3 - <<'PY'
